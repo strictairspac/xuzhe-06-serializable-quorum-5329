@@ -16,6 +16,8 @@ class Status(StrEnum):
 
 class Action(StrEnum):
     NEW_INPUT = "input.created"
+    NEW_SUBMISSION = "submission.received"
+    SYNTHESIZED = "schedule.synthesized"
     QUEUE = "run.queued"
     COMPLETE = "run.finished"
 

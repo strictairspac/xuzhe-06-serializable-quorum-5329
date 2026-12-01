@@ -10,9 +10,9 @@ from src.repositories.audit import record
 public = [column for column in runs.c if column.name not in {"claim", "lease_at_ms"}]
 
 
-def enqueue(batch_id: str, actor: str):
+def enqueue(batch_id: str, actor: str, schedule_id: str | None = None):
     row = {
-        "id": new_id(), "input_id": batch_id, "actor": actor,
+        "id": new_id(), "input_id": batch_id, "schedule_id": schedule_id, "actor": actor,
         "status": Status.QUEUED, "attempts": 0, "created_at_ms": now_ms(),
     }
     with engine.begin() as connection:

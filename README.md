@@ -8,14 +8,48 @@
 
 1. 接力点班表
 2. 同步撤班申请
-3. 隔离级别校核
-4. 总调度审批交接
+3. 两路来件合成班表
+4. 隔离级别校核
+5. 总调度审批交接
 
 ## 核心机制
 
 两条 PostgreSQL 会话先分别读取同一接力点的在岗人数，再依次尝试更新不同岗位。同一输入分别在 REPEATABLE READ 和 SERIALIZABLE 下运行。记录真实 SQLSTATE，出现 40001 就在新事务重新读取班表并检查人数底线。
 
 仅复演同一接力点的两份申请，使用每次运行独立的短生命周期实验表。实验表在正常结束和异常返回时清理。
+
+## 两路来件与班表合成
+
+夜班班表分两路送达：接力点报送在岗人员（`channel=roster`），调度台报送撤班申请（`channel=withdrawals`）。
+同一接力点同一版的两份来件齐了才合成班表；新版缺一份时，仍用最新的完整班表受理演练。
+新旧来件并发入库或乱序补齐，现用班表按版本号取最新合成版，不会倒退。
+演练受理时定格当版班表，从排队到结束都用受理时的版本。
+
+- POST `/api/submissions` 提交来件：`{"submission_id","relay","version","channel","content"}`。
+  `roster` 来件的 `content` 为 `{"minimum_observers","roster"}`，`withdrawals` 来件为 `{"withdrawal_posts"}`。
+  断线重试同一份来件返回 200 且不新增班表；同版同来源内容冲突返回 409；两份来件合成不出有效班表返回 422。
+- GET `/api/submissions/{submission_id}` 读取单份来件。
+- GET `/api/relays/{relay}/schedules/current` 读取现用班表，响应带两份来件编号
+  （`roster_submission_id`、`withdrawal_submission_id`）与合成快照 `payload`。
+- GET `/api/relays/{relay}/schedules` 与 `/api/relays/{relay}/schedules/{version}` 查看历史版本。
+- POST `/api/runs` 携带 `{"relay":"..."}` 按受理时的现用班表排队演练；仍兼容 `{"input_id":"..."}`。
+
+```json
+{
+  "submission_id": "WH-2026-0001",
+  "relay": "WH-芦洲东台",
+  "version": 2,
+  "channel": "roster",
+  "content": {
+    "minimum_observers": 1,
+    "roster": [
+      {"post": "东岸望台", "observer": "方群"},
+      {"post": "潮沟转接", "observer": "陈箐"},
+      {"post": "堤口备用", "observer": "陶松", "active": false}
+    ]
+  }
+}
+```
 
 ## 启动
 

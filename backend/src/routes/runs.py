@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from src.constants import Status
 from src.repositories.batches import read_batch
 from src.repositories.runs import enqueue, get_run, list_runs
+from src.repositories.submissions import current_schedule, schedule_for_input
 from src.schemas.jobs import RunCreate
 from src.security.access import Actor, actor, can_write
 from src.services.evidence import make_export
@@ -21,10 +22,22 @@ def index(limit: int = Query(20, ge=1, le=100), offset: int = Query(0, ge=0)):
 
 @router.post("", status_code=202)
 def submit(body: RunCreate, current: Actor = Depends(can_write)):
-    input_id = str(body.input_id)
-    if read_batch(input_id) is None:
-        raise HTTPException(404, "Input batch not found")
-    return enqueue(input_id, current.email)
+    schedule_id = None
+    if body.relay is not None:
+        # 受理演练时定格现用班表：新版缺一份就用最新的完整版，
+        # 入队后即使新版合成，本次演练从排队到结束都用受理时的班表。
+        schedule = current_schedule(body.relay)
+        if schedule is None:
+            raise HTTPException(409, "该接力点还没有合成完整班表，无法受理演练")
+        input_id = schedule["input_id"]
+        schedule_id = schedule["id"]
+    else:
+        input_id = str(body.input_id)
+        if read_batch(input_id) is None:
+            raise HTTPException(404, "Input batch not found")
+        schedule = schedule_for_input(input_id)
+        schedule_id = schedule["id"] if schedule else None
+    return enqueue(input_id, current.email, schedule_id)
 
 
 def require_run(run_id: UUID):

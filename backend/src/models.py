@@ -20,10 +20,35 @@ inputs = Table(
     Column("is_demo", Boolean, nullable=False),
     Column("created_at_ms", BigInteger, nullable=False),
 )
+submissions = Table(
+    "submissions", metadata,
+    Column("id", String(64), primary_key=True),
+    Column("relay", String(32), nullable=False),
+    Column("version", Integer, nullable=False),
+    Column("channel", String(16), nullable=False),
+    Column("content", JSON, nullable=False),
+    Column("checksum", String(64), nullable=False),
+    Column("received_by", String(160), ForeignKey("users.email"), nullable=False),
+    Column("created_at_ms", BigInteger, nullable=False),
+    Index("submissions_natural", "relay", "version", "channel", unique=True),
+)
+schedules = Table(
+    "schedules", metadata,
+    Column("id", String(36), primary_key=True),
+    Column("relay", String(32), nullable=False),
+    Column("version", Integer, nullable=False),
+    Column("roster_submission", String(64), ForeignKey("submissions.id"), nullable=False),
+    Column("withdrawal_submission", String(64), ForeignKey("submissions.id"), nullable=False),
+    Column("input_id", String(36), ForeignKey("input_batches.id"), nullable=False),
+    Column("checksum", String(64), nullable=False),
+    Column("created_at_ms", BigInteger, nullable=False),
+    Index("schedules_natural", "relay", "version", unique=True),
+)
 runs = Table(
     "runs", metadata,
     Column("id", String(36), primary_key=True),
     Column("input_id", String(36), ForeignKey("input_batches.id"), nullable=False),
+    Column("schedule_id", String(36), ForeignKey("schedules.id")),
     Column("actor", String(160), ForeignKey("users.email"), nullable=False),
     Column("status", String(16), nullable=False),
     Column("created_at_ms", BigInteger, nullable=False),
@@ -45,7 +70,7 @@ audits = Table(
     Column("id", String(36), primary_key=True),
     Column("actor", String(160), ForeignKey("users.email"), nullable=False),
     Column("action", String(24), nullable=False),
-    Column("subject", String(36), nullable=False),
+    Column("subject", String(64), nullable=False),
     Column("created_at_ms", BigInteger, nullable=False),
     Index("audit_created", "created_at_ms"),
 )
